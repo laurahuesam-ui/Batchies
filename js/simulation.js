@@ -1,5 +1,5 @@
 function simulationPreferredSupplier(p){return (p?.suppliers||[]).find(s=>s.preferred)||(p?.suppliers||[])[0]||null}
-function simulationPackageQty(s){return s?(s.priceType==='set'?Math.max(1,num(s.setQty,1)):Math.max(1,num(s.minOrderQty,1))):0}
+function simulationPackageQty(s){return s?supplierCalcQty(s):0}
 function simulationUnifiedOrder(type,id,needed,x){
   const s=simulationPreferredSupplier(x);
   if(!x||!s)return{ordered:0,cost:0,packs:0,missing:true,reason:'Lieferant fehlt'};
@@ -20,7 +20,7 @@ function simulationUnifiedOrder(type,id,needed,x){
       const pack=Math.max(1,num(supplier.setQty,1)),
         packs=Math.max(1,Math.ceil(needed/pack-1e-9)),
         ordered=packs*pack,
-        cost=planningSupplierOrderCostForQty(supplier,ordered);
+        cost=manualPurchaseCost(supplier,ordered);
       return{ordered,cost,packs,missing:false,reason:`${packs} Set${packs===1?'':'s'} à ${pack}`}
     }
     if(supplier.priceType==='consumable'){
@@ -175,10 +175,10 @@ function ensureInventorySimulationState(){
 function inventoryFirstOrderQty(kind,id){
   if(kind==='PID'){
     const x=state.products.find(p=>p.pid===id),s=(x?.suppliers||[]).find(z=>z.preferred)||(x?.suppliers||[])[0];
-    return s?supplierQtyBase(s):0
+    return s?supplierCalcQty(s):0
   }
   const x=state.packaging.find(v=>v.vid===id),s=preferredPackagingSupplier(x);
-  return s?supplierQtyBase(s):0
+  return s?supplierCalcQty(s):0
 }
 function inventoryUnit(kind,id){
   if(kind==='VID'){
@@ -205,12 +205,12 @@ function inventoryUnitLandedCost(kind,id){
     const x=state.products.find(p=>p.pid===id),
       s=(x?.suppliers||[]).find(z=>z.preferred)||(x?.suppliers||[])[0];
     if(!s)return 0;
-    const qty=supplierQtyBase(s),cost=supplierOrderCost(s);
+    const qty=supplierCalcQty(s),cost=supplierOrderCost(s);
     return qty>0?cost/qty:0
   }
   const x=state.packaging.find(v=>v.vid===id),s=preferredPackagingSupplier(x);
   if(!s)return 0;
-  const qty=supplierQtyBase(s),cost=supplierOrderCost(s);
+  const qty=supplierCalcQty(s),cost=supplierOrderCost(s);
   return qty>0?cost/qty:0
 }
 function inventoryCurrentTotals(){
@@ -380,6 +380,7 @@ function salesGrowthBatchNeeds(b){
 function salesGrowthOrderCostForQty(s,orderedQty){
   if(!s||orderedQty<=0)return 0;
   const q=Math.max(.001,num(orderedQty));
+  if(typeof manualPurchaseCost==='function')return manualPurchaseCost(s,q);
 
   // Unit products: calculate goods + shipping for exactly the quantity that
   // is actually added to stock. This fixes the old mismatch where e.g. 2

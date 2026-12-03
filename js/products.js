@@ -191,6 +191,7 @@ function updateSupplierTierUnitDisplays(r){
     const shipping=withCustoms>0?withCustoms:normal;
     let total=rawPrice*rawQty+shipping;
     if(withCustoms<=0&&r.querySelector('.supplier-customs')?.checked)total*=1.12;
+    const draft=supplierDraftForDerived(r);total+=supplierVatAddon(draft,total);total+=supplierPaymentFee(draft,total);
     if(out){out.value=(rawPrice>0||shipping>0)?euro(total/effectiveQty):'–';out.title=unitIsSet?`${rawQty} Sets × ${setSize} Stück = ${effectiveQty} Stück`:'Effektiver Preis/Stück bei dieser getesteten Menge'}
   })
 }

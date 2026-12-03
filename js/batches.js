@@ -19,7 +19,7 @@ function batchProductionPlan(b){
       const line={kind,id,name:x?.name||(kind==='product'?'Produkt fehlt':'Verpackung fehlt'),qty,available:0,orderCost:0,batches:0,missing:true,unitLanded:0};
       (kind==='product'?productLines:packagingLines).push(line);possible=0;return
     }
-    const available=supplierQtyBase(s),orderCost=supplierOrderCost(s),count=Math.floor(available/qty),
+    const available=supplierCalcQty(s),orderCost=supplierOrderCost(s),count=Math.floor(available/qty+1e-9),
       unitLanded=available>0?orderCost/available:0;
     firstOrderCost+=orderCost;possible=Math.min(possible,count);
     (kind==='product'?productLines:packagingLines).push({kind,id,name:x.name,qty,available,orderCost,batches:count,missing:false,unitLanded})

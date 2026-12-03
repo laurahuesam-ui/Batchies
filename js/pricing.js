@@ -30,7 +30,8 @@ function supplierCalcUnitPrice(s){
   if(!s)return 0;
   if(s.priceType==='set'||s.priceType==='consumable')return supplierUnitPrice(s);
   const src=supplierActiveCalcSource(s),factor=supplierUnitSetSize(s);
-  if(src.type==='tier'){
+  if(src.type==='main')return supplierUnitPrice(s);
+  if(src.type==='tier'&&src.qty===supplierCalcRawQty(s)){
     const hit=(s.priceTiers||[]).find(t=>Math.max(1,num(t.minQty,1))===src.qty);
     if(hit&&num(hit.unitPrice)>0)return num(hit.unitPrice)/factor
   }
@@ -38,8 +39,10 @@ function supplierCalcUnitPrice(s){
 }
 function supplierCalcShipping(s){
   if(!s)return{shipping:0,includesCustoms:false};
+  if(s.priceType==='set'||s.priceType==='consumable')return supplierShippingForQty(s,supplierCalcQty(s));
   const src=supplierActiveCalcSource(s);
-  if(src.type==='shipping'){
+  if(src.type==='main')return{shipping:num(s.totalShipping),includesCustoms:false};
+  if(src.type==='shipping'&&src.qty===supplierCalcRawQty(s)){
     const hit=(s.shippingPoints||[]).find(p=>Math.max(1,num(p.qty,1))===src.qty);
     if(hit){
       const incl=num(hit.shippingWithCustoms);

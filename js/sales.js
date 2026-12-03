@@ -171,6 +171,7 @@ function planningItemColors(kind,id){
   return normalizeProductColors(state.products.find(x=>x.pid===id)?.colors)
 }
 function planningShippingForQty(s,qty){
+  if(Math.abs(qty-supplierCalcQty(s))<1e-9)return {...supplierCalcShipping(s),source:'Aktive Kalkulationsbasis'};
   const q=Math.max(1,num(qty,1)),
     pts=(s?.shippingPoints||[])
       .map(x=>({
@@ -216,6 +217,8 @@ function planningShippingForQty(s,qty){
 }
 function planningSupplierOrderCostForQty(s,qty){
   if(!s||qty<=0)return 0;
+  if(s.priceType==='set'||s.priceType==='consumable')return Math.ceil(qty/supplierQtyBase(s)-1e-9)*supplierOrderCost(s);
+  if(Math.abs(qty-supplierCalcQty(s))<1e-9)return supplierOrderCost(s);
   const q=Math.max(1,num(qty,1)),
     ship=planningShippingForQty(s,q),
     goods=s.priceType==='set'
@@ -239,7 +242,7 @@ function planningStrategicQuantities(s,requiredQty){
     sensibleCap=base+Math.max(10,Math.ceil(base*.50)),
     candidates=new Set([base]),
     shippingPoints=(s?.shippingPoints||[])
-      .map(p=>Math.max(1,num(p.qty,1)))
+      .map(p=>supplierRawQtyToPieces(s,Math.max(1,num(p.qty,1))))
       .filter(q=>q>=base)
       .sort((a,b)=>a-b);
 
@@ -456,15 +459,8 @@ function planningOrderQuote(kind,id,requiredQty){
 
   // Stückpreis + MOQ: MOQ is only the minimum. Above it, quantity can increase by 1.
   if(s.priceType!=='set'&&s.priceType!=='consumable'){
-    const orderedQty=required<=1e-9?0:Math.max(minQty,Math.ceil(required));
-    if(orderedQty<=0)return{minQty,orderedQty:0,cost:0,orderUnits:0,isDiscretePack:false,missing:false};
-    const ship=supplierShippingForQty(s,orderedQty),
-      goods=supplierTierUnitPrice(s,orderedQty)*orderedQty,
-      baseCost=goods+ship.shipping,
-      customs=(supplierHasCustoms(s)&&!ship.includesCustoms)?baseCost*.12:0,
-      subtotal=baseCost+customs,
-      vat=supplierVatAddon(s,subtotal),afterVat=subtotal+vat;
-    return{minQty,orderedQty,cost:afterVat+supplierPaymentFee(s,afterVat),orderUnits:orderedQty,isDiscretePack:false,missing:false}
+    const o=planningPieceOrder(kind,id,required,s);
+    return{minQty,orderedQty:o.ordered,cost:o.cost,orderUnits:o.ordered/supplierUnitSetSize(s),isDiscretePack:false,missing:false}
   }
 
   // Sets / consumables remain physically indivisible packages.
@@ -1157,7 +1153,7 @@ function manualOrderLegalQuote(kind,id,requestedQty,baseGroup=null){
     if(ordered>0)arrivals['']=ordered
   }else{
     const moq=Math.max(1,supplierQtyBase(supplier));
-    ordered=requested<=0?0:Math.max(moq,Math.ceil(requested));
+    ordered=legalManualPurchaseQty(supplier,requested);
     cost=ordered?planningSupplierOrderCostForQty(supplier,ordered):0;
 
     // Preserve requested color mix from purchase calculator first; any surplus is flexible.
